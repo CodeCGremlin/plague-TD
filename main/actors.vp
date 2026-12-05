@@ -1,0 +1,11 @@
+#version 140
+in vec3 position;
+in vec2 texcoord0;
+out vec2 uv;
+flat out float sprite_id;
+uniform vs_uniforms { mat4 mtx_worldviewproj; };
+void main() {
+    gl_Position = mtx_worldviewproj * vec4(position.xy, 0.0, 1.0);
+    uv = texcoord0;
+    sprite_id = position.z;
+}

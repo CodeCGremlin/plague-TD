@@ -1,0 +1,5 @@
+material: "/main/city.material"
+vertices: "/main/city.buffer"
+textures: "/assets/atlas.png"
+primitive_type: PRIMITIVE_TRIANGLES
+position_stream: "position"

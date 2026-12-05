@@ -1,0 +1,403 @@
+local C=require "game.config"
+local A=require "game.attempt"
+local B=require "game.bench"
+local P=require "game.profile"
+local V=require "game.session"
+local v3=vmath.vector3
+
+local function color(hex)
+    return vmath.vector4(math.floor(hex/65536)/255,math.floor(hex/256)%256/255,hex%256/255,1)
+end
+local palette={panel=color(0x18212e), tile=color(0x26364a), edge=color(0x53616a),
+    cream=color(0xf4e6c6), muted=color(0xa8bbb0), gold=color(0xf2bb75),
+    green=color(0x9ce1c5), red=color(0xf39b95), dark=color(0x112020),
+    hover=color(0x344846), selected=color(0x614352), disabled=color(0x1b2727)}
+
+local function box(x,y,w,h,c)
+    local node=gui.new_box_node(v3(x+w/2,y+h/2,0),v3(w,h,0))
+    gui.set_color(node,c)
+    gui.set_adjust_mode(node,gui.ADJUST_STRETCH)
+    return node
+end
+
+local function text(x,y,value,scale,c)
+    local node=gui.new_text_node(v3(x,y,0),value)
+    gui.set_font(node,"golos")
+    gui.set_pivot(node,gui.PIVOT_W)
+    gui.set_adjust_mode(node,gui.ADJUST_STRETCH)
+    gui.set_scale(node,v3(scale,scale,1))
+    gui.set_color(node,c or palette.cream)
+    return node
+end
+
+local function button(self,id,x,y,w,h,label,detail)
+    local b={id=id,plate=box(x,y,w,h,palette.tile),label=text(x+12,y+h/2+(detail and 7 or 0),label,0.55)}
+    b.stripe=box(x,y,3,h,id=="slow" and palette.green or palette.gold)
+    if detail then b.detail=text(x+12,y+12,detail,0.39,palette.muted) end
+    self.buttons[#self.buttons+1]=b
+    return b
+end
+
+local tools_by_key={bolt="bolt",crystal="crystal",wall="wall",reinforce="reinforce",slow="slow"}
+local titles={bolt="Стреломёт",crystal="Кристалл",wall="Узкая стена",reinforce="Укрепление",slow="Замедление"}
+local names={damage="Урон орудий",stone="Стойкость кладки",money="Стартовые монеты"}
+local function pick(b,x,y)
+    return b.visible and x and gui.pick_node(b.plate,x,y)
+end
+
+local function paint(b,show,enabled,label,detail,selected)
+    b.visible,b.enabled=show,enabled
+    gui.set_enabled(b.plate,show)
+    gui.set_enabled(b.label,show)
+    gui.set_enabled(b.stripe,show)
+    if b.detail then gui.set_enabled(b.detail,show) end
+    if show then
+        if label then gui.set_text(b.label,label) end
+        if detail and b.detail then gui.set_text(b.detail,detail) end
+        gui.set_color(b.plate,selected and palette.selected or enabled and
+            (pick(b,V.mx,V.my) and palette.hover or palette.tile) or palette.disabled)
+        gui.set_color(b.label,enabled and palette.cream or palette.muted)
+    end
+end
+
+function init(self)
+    msg.post(".","acquire_input_focus")
+    self.buttons={}
+    box(0,640,1280,80,palette.panel)
+    box(0,640,1280,2,palette.edge)
+    box(958,0,322,642,palette.panel)
+    box(958,0,2,640,palette.edge)
+    box(0,0,958,45,palette.panel)
+    box(0,43,958,2,palette.edge)
+    box(0,45,20,595,palette.dark)
+    box(24,667,3,32,palette.gold)
+    text(39,689,"URBAN FLOW TD",0.78)
+    text(41,665,"ОСАДА СТАРОГО ГОРОДА",0.34,palette.muted)
+    text(311,694,"УБЕЖИЩЕ",0.34,palette.muted)
+    self.hp=text(311,671,"",0.59)
+    self.hp_back=box(310,655,109,3,palette.edge)
+    self.hp_fill=box(310,655,109,3,palette.green)
+    text(456,694,"МОНЕТЫ",0.34,palette.muted)
+    self.money=text(456,671,"",0.66,palette.gold)
+    self.phase=text(569,681,"",0.56)
+    self.wave_back=box(569,655,182,3,palette.edge)
+    self.wave_fill=box(569,655,182,3,palette.gold)
+    self.pause=button(self,"pause",825,661,112,38,"Пауза")
+    text(980,690,"АРСЕНАЛ",0.53,palette.gold)
+    text(980,665,"ЛКМ · инструмент или осмотр",0.38,palette.muted)
+
+    self.toolbuttons={}
+    for i,k in ipairs({"bolt","crystal","wall","reinforce","slow"}) do
+        self.toolbuttons[k]=button(self,k,980,625-i*52,278,45,({"1","2","3","4","Q"})[i].."   "..titles[k],"")
+        local b=self.toolbuttons[k]
+        local icon=box(993,633-i*52,29,29,vmath.vector4(1))
+        gui.set_texture(icon,"orders")
+        gui.play_flipbook(icon,k)
+        gui.set_position(b.label,v3(1034,655-i*52,0))
+        gui.set_position(b.detail,v3(1034,637-i*52,0))
+    end
+    box(981,351,277,1,palette.edge)
+    text(982,330,"ОСМОТР",0.39,palette.gold)
+    self.inspect=text(982,306,"",0.53)
+    self.inspect2=text(982,281,"",0.42,palette.muted)
+    self.inspect3=text(982,259,"",0.42,palette.muted)
+    self.up=button(self,"upgrade",980,208,278,36,"Улучшить")
+    self.sell=button(self,"sell",980,166,278,36,"Продать")
+    self.go=button(self,"start",980,89,278,57,"Начать наступление","Enter · подготовка без таймера")
+    self.profile=button(self,"profile",980,38,278,42,"Постоянные улучшения")
+    text(981,20,"F1 · нагрузочный режим",0.37,palette.muted)
+    self.footer=text(23,23,"",0.46,palette.muted)
+    self.legend=text(24,623,"Источник на западе   ·   Убежище на востоке",0.43,palette.cream)
+    self.hint=text(24,63,"",0.46,palette.cream)
+    self.dim=box(0,0,1280,720,vmath.vector4(0.03,0.06,0.06,0.79))
+    self.modalbg=box(340,113,600,492,palette.panel)
+    self.modalline=box(340,602,600,3,palette.gold)
+    self.modaltitle=text(379,562,"",1.03)
+    self.modaldesc=text(379,523,"",0.54,palette.muted)
+    self.modaldesc2=text(379,489,"",0.51,palette.gold)
+    self.modalbuttons={}
+    for i=1,4 do
+        self.modalbuttons[i]=button(self,"modal"..i,379,434-(i-1)*58,522,48,"","")
+    end
+    self.modalok=button(self,"modalok",379,148,522,45,"Продолжить")
+end
+
+local function time_text(t)
+    t=math.floor(t)
+    return string.format("%02d:%02d",math.floor(t/60),t%60)
+end
+
+local function bar(node,x,y,w,ratio)
+    local width=math.max(0,w*ratio)
+    gui.set_enabled(node,width>0)
+    if width>0 then
+        gui.set_size(node,v3(width,3,0))
+        gui.set_position(node,v3(x+width/2,y+1.5,0))
+    end
+end
+
+local function modal()
+    if V.store.corrupt then return "corrupt" end
+    if V.bench or V.lab_open then return "bench" end
+    if V.a.phase=="result" then return "result" end
+    if V.profile_open then return "profile" end
+end
+
+local function modal_ui(self,mode)
+    for _,n in ipairs({self.dim,self.modalbg,self.modalline,self.modaltitle,self.modaldesc,self.modaldesc2}) do
+        gui.set_enabled(n,mode~=nil)
+    end
+    for _,b in ipairs(self.modalbuttons) do paint(b,false,false) end
+    paint(self.modalok,false,false)
+    if not mode then return end
+    local title,line,sub=""
+    if mode=="corrupt" then
+        title,line,sub="Профиль повреждён","Сначала будет сохранена копия повреждённого файла.",
+            V.notice or "Можно создать новый профиль."
+        if V.store.slot then paint(self.modalbuttons[1],true,true,"Восстановить последнюю исправную копию","Прогресс из последней читаемой записи") end
+        paint(self.modalok,true,true,"Создать новый профиль")
+    elseif mode=="bench" then
+        title="Испытание роя"
+        local b=V.bench
+        line=b and (b.size.." паразитов · "..B.names[b.stage]) or "Выберите число активных паразитов."
+        sub=b and (b.done and "Измерение завершено. Результаты выведены в журнал." or
+            "Режим без наград · "..time_text(b.elapsed).." / "..time_text(b.warm+b.seconds)) or "Четыре сценария · без записи прогресса"
+        if not b or b.done then
+            for i,n in ipairs(B.sizes) do paint(self.modalbuttons[i],true,true,n.." паразитов","Запустить измерение") end
+        end
+        paint(self.modalok,true,true,b and "Вернуться в город" or "Закрыть")
+        -- Keep the actual test scene visible while it runs.
+        if b and not b.done then
+            for _,n in ipairs({self.dim,self.modalbg,self.modalline,self.modaltitle,self.modaldesc,self.modaldesc2}) do
+                gui.set_enabled(n,false)
+            end
+            paint(self.modalok,false,false)
+        end
+    else
+        local p,r=V.store.data,V.a.result
+        title=r and (r.win and "Убежище выстояло" or "Убежище пало") or "Постоянные улучшения"
+        line=r and string.format("Время %s   ·   Убийств %d   ·   Награда %d + %d за победу",
+            time_text(r.time),r.kills,r.earned,r.bonus) or "Усиления вступят в силу в новой попытке."
+        sub=V.notice or ("Осколки · "..p.points)
+        for i,key in ipairs(P.keys) do
+            local rank=p[key]
+            local price=C.meta.price*(rank+1)
+            local enabled=rank<C.meta.max and p.points>=price and (not r or r.saved)
+            local rate=key=="damage" and "+15% урона" or key=="stone" and "+20% сопротивления" or "+75 монет"
+            paint(self.modalbuttons[i],true,enabled,names[key].."   "..rank.."/"..C.meta.max,
+                rank==C.meta.max and "Максимальный уровень" or (rate.." за ступень   ·   "..price.." осколков"))
+        end
+        if r and not r.saved then paint(self.modalbuttons[4],true,true,"Повторить сохранение","До сохранения награды новая попытка недоступна") end
+        paint(self.modalok,true,not r or r.saved,r and "Новая попытка" or "Вернуться к подготовке")
+    end
+    gui.set_text(self.modaltitle,title)
+    gui.set_text(self.modaldesc,line)
+    gui.set_text(self.modaldesc2,sub)
+end
+
+function update(self)
+    if not V.a then return end
+    local a=V.bench and V.bench.a or V.a
+    local mode=modal()
+    gui.set_text(self.hp,a.hp.." / "..C.base_hp)
+    gui.set_text(self.money,tostring(a.money))
+    bar(self.hp_fill,310,655,109,a.hp/C.base_hp)
+    bar(self.wave_fill,569,655,182,math.min(1,a.battle/C.waves[#C.waves][1]))
+    local phase=a.phase=="prep" and "Подготовка" or a.phase=="bench" and
+        (V.bench.size.." · "..B.names[V.bench.stage]) or a.phase=="result" and "Бой завершён" or
+        (time_text(a.battle).."  ·  "..(C.waves[a.wave] and ("Этап "..a.wave.."/"..#C.waves) or "Зачистка"))
+    if a.phase=="battle" then phase=phase.."   ·   Рой "..a.s.n end
+    gui.set_text(self.phase,phase)
+    paint(self.pause,not mode,not mode,a.paused and "Продолжить" or "Пауза")
+    local change=A.can_change(a) and not mode
+    local detail={bolt=C.bolt.price.." монет · одиночный выстрел",
+        crystal=C.crystal.price.." монет · взрыв в области",wall="1 монета за 4 ед. · протяните ЛКМ",
+        reinforce=C.reinforce_price.." монет · меньше эрозии",
+        slow=a.phase~="battle" and "Доступно в бою" or a.time>=a.cooldown and "Готово · 5 с" or
+            ("Перезарядка · "..math.ceil(a.cooldown-a.time).." с")}
+    for key,b in pairs(self.toolbuttons) do
+        paint(b,true,change and (key~="slow" or a.phase=="battle" and a.time>=a.cooldown),
+            nil,detail[key],V.tool==key)
+    end
+    local sel=V.selected
+    local first,second,third="Выберите объект","ЛКМ по крыше или орудию",""
+    local turret=sel and sel.rank and not sel.removed
+    if turret then
+        first=C[sel.kind].name.." "..({"I","II","III"})[sel.rank]
+        second=string.format("Урон %.1f   ·   Радиус %d",A.damage(a,sel),C[sel.kind].range)
+        third=sel.ready_at and ("Строится · "..string.format("%.1f с",math.max(0,sel.ready_at-a.time))) or
+            sel.building.left/sel.building.initial<0.62 and "Опора под угрозой" or ""
+    elseif sel and sel.state then
+        local damage=math.floor((1-sel.left/sel.initial)*100)
+        first=sel.state=="roof" and "Каменная крыша" or sel.state=="wall" and "Секция стены" or "Обломки"
+        second="Утрачено "..damage.."% · обвал при 50%"
+        third=sel.reinforced and "Укреплено" or sel.reinforce_at and "Идёт укрепление" or
+            damage>=38 and "Опора под угрозой" or ""
+    end
+    gui.set_text(self.inspect,first)
+    gui.set_text(self.inspect2,second)
+    gui.set_text(self.inspect3,third)
+    gui.set_color(self.inspect3,third=="Опора под угрозой" and palette.red or palette.muted)
+    local price=turret and C[sel.kind].upgrade[sel.rank]
+    paint(self.up,not not turret,change and turret and not sel.ready_at and price and a.money>=price,
+        price and ("Улучшить · "..price) or "Максимальный уровень")
+    paint(self.sell,not not turret,change and turret and not sel.ready_at,turret and ("Продать · +"..A.sale(sel)))
+    paint(self.go,a.phase=="prep",change)
+    paint(self.profile,a.phase=="prep",change and a.phase=="prep")
+    gui.set_text(self.hint,V.notice or V.hint or (V.tool and titles[V.tool] or ""))
+    gui.set_text(self.footer,V.bench and ("F1 · выход из испытания   |   "..time_text(V.bench.elapsed)) or
+        a.paused and "ПАУЗА · Осмотр и камера доступны. Строительство и заклинания приостановлены." or
+        "Колесо · масштаб     WASD / СКМ · камера     ПКМ / Esc · отмена     Space · пауза")
+    modal_ui(self,mode)
+end
+
+local function select_tool(id)
+    if V.tool==id then V.tool=nil else V.tool=id end
+    V.anchor,V.selected,V.notice=nil,nil,nil
+end
+
+local function go_button(id,mode)
+    local a=V.a
+    local ok,reason
+    if mode=="corrupt" then
+        ok,reason=P.recover(V.store,id=="modalok")
+        if ok then V.a=A.new(a.level,V.store.data) end
+    elseif mode=="bench" then
+        if id=="modalok" then
+            V.bench,V.lab_open=nil,false
+        else
+            V.bench=B.new(B.sizes[tonumber(id:sub(-1))])
+            V.reset_camera()
+        end
+    elseif mode=="result" or mode=="profile" then
+        if id=="modalok" then
+            if mode=="result" and a.result.saved then
+                V.a=A.new(a.level,V.store.data)
+                V.reset_camera()
+                V.tool,V.anchor,V.selected=nil,nil,nil
+            else
+                V.profile_open=false
+                if a.phase=="prep" then
+                    a.money=a.money+(V.store.data.money-a.profile.money)*C.meta.money
+                    a.profile=V.store.data
+                    a.m.resistance=1/(1+a.profile.stone*C.meta.stone)
+                end
+            end
+        elseif id=="modal4" then
+            ok,reason=P.reward(V.store,a.result)
+        else
+            ok,reason=P.buy(V.store,P.keys[tonumber(id:sub(-1))])
+        end
+    elseif id=="pause" then
+        a.paused=not a.paused
+        V.anchor=nil
+    elseif id=="profile" then
+        V.profile_open=true
+    elseif id=="start" then
+        A.start(a)
+    elseif id=="upgrade" then
+        ok,reason=A.upgrade(a,V.selected)
+    elseif id=="sell" then
+        ok,reason=A.sell(a,V.selected)
+        if ok then V.selected=nil end
+    elseif tools_by_key[id] then
+        select_tool(id)
+    end
+    V.notice=reason
+end
+
+function on_input(self,id,action)
+    if not V.a then return end
+    if action.x then V.mx,V.my=action.x,action.y end
+    local mode=modal()
+    if action.released then
+        for k in pairs(V.keys) do if id==hash(k) then V.keys[k]=nil end end
+        if id==hash("pan") then V.drag=nil end
+    end
+    if id==hash("bench") and action.pressed and not V.store.corrupt then
+        if V.bench or V.lab_open then
+            V.bench,V.lab_open=nil,false
+        else
+            V.lab_open=true
+        end
+        return true
+    end
+    if not mode or mode=="bench" and V.bench and not V.bench.done then
+        for k in pairs({up=true,down=true,left=true,right=true}) do
+            if id==hash(k) then V.keys[k]=not action.released end
+        end
+        if action.pressed and id==hash("reset_camera") then V.reset_camera() end
+        if V.in_map(action.x,action.y) then
+            if id==hash("zoom_in") then V.zoom_at(action.x,action.y,1.18) end
+            if id==hash("zoom_out") then V.zoom_at(action.x,action.y,1/1.18) end
+        end
+        if id==hash("pan") and action.pressed and V.in_map(action.x,action.y) then
+            V.drag={x=action.x,y=action.y}
+        elseif id==hash("pan") and action.released then
+            V.drag=nil
+        elseif V.drag and action.x then
+            V.x,V.y=V.x-(action.x-V.drag.x)/V.zoom,V.y-(action.y-V.drag.y)/V.zoom
+            V.drag.x,V.drag.y=action.x,action.y
+            V.clamp_camera()
+        end
+    end
+    if mode then
+        if id==hash("primary") and action.pressed then
+            for _,b in ipairs(self.modalbuttons) do
+                if pick(b,action.x,action.y) then
+                    if b.enabled then go_button(b.id,mode) else V.notice="Покупка недоступна" end
+                    return true
+                end
+            end
+            if pick(self.modalok,action.x,action.y) and self.modalok.enabled then go_button("modalok",mode) end
+        elseif id==hash("cancel") and action.pressed and mode=="profile" then
+            go_button("modalok",mode)
+        end
+        return true
+    end
+
+    local a=V.a
+    if action.pressed then
+        if id==hash("pause") then go_button("pause") end
+        if id==hash("start") then go_button("start") end
+        if id==hash("cancel") or id==hash("secondary") then
+            V.tool,V.anchor,V.selected,V.notice=nil,nil,nil,nil
+        end
+        for k in pairs(tools_by_key) do
+            if id==hash(k) then
+                if A.can_change(a) then select_tool(k) end
+                return true
+            end
+        end
+    end
+    if id~=hash("primary") then return end
+    if action.pressed then
+        for _,b in ipairs(self.buttons) do
+            if pick(b,action.x,action.y) then
+                if b.enabled then go_button(b.id) else V.notice="Действие недоступно" end
+                return true
+            end
+        end
+        if not V.in_map(action.x,action.y) then return true end
+        local x,y=V.world(action.x,action.y)
+        local tool=V.tool
+        V.notice=nil
+        if a.paused or not tool then
+            V.selected=A.target(a,x,y)
+        elseif tool=="wall" then
+            V.anchor={x=x,y=y}
+        else
+            local _,reason,t=A.place(a,tool,x,y)
+            V.notice=reason
+            if t then V.selected=t end
+        end
+    elseif action.released and V.anchor then
+        if V.in_map(action.x,action.y) then
+            local x,y=V.world(action.x,action.y)
+            local _,reason=A.wall(a,V.anchor.x,V.anchor.y,x,y)
+            V.notice=reason
+        end
+        V.anchor=nil
+    end
+    return true
+end

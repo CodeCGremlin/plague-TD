@@ -1,0 +1,6 @@
+images { image: "/assets/bolt.png" }
+images { image: "/assets/crystal.png" }
+images { image: "/assets/wall.png" }
+images { image: "/assets/reinforce.png" }
+images { image: "/assets/slow.png" }
+extrude_borders: 2

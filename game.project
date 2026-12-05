@@ -1,0 +1,29 @@
+[project]
+title = Urban Flow TD
+version = 0.7.0
+custom_resources = /assets/wards.rgb
+
+[bootstrap]
+main_collection = /main/main.collectionc
+render = /main/game.renderc
+
+[display]
+width = 1280
+height = 720
+high_dpi = 0
+swap_interval = 1
+
+[engine]
+max_time_step = 0.13333334
+
+[graphics]
+default_texture_min_filter = nearest
+default_texture_mag_filter = nearest
+
+[input]
+game_binding = /input/game.input_bindingc
+
+[script]
+shared_state = 1
+
+

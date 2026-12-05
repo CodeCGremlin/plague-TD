@@ -1,0 +1,21 @@
+return {
+    width = 1536, height = 1024, cell = 2, field = 8, chunk = 32,
+    dt = 1 / 30, max_steps = 4,
+    base_hp = 200, contact = 1, hp = 10, speed = 35, radius = 2,
+    acceleration = 4.5, restitution = 0.68, pressure = 11, spawn_density = 12,
+    money = 400, kills_per_coin = 3, build_time = 2, collapse = 0.5,
+    stone_hp = 5, wall_hp = 12, wall_initial = 0.15,
+    rubble_hp = 2, rubble_time = 5, roof_damage_factor = 0.28, erosion = 14, scrape_radius = 7,
+    wall_width = 8, wall_section = 32, wall_price_unit = 4,
+    reinforce_price = 100, reinforce_factor = 0.5, footprint = 10,
+    bolt = { name = "Стреломёт", price = 100, range = 180, period = 0.055,
+        damage = {10, 16, 24}, upgrade = {80, 140} },
+    crystal = { name = "Кристалл", price = 180, range = 210, period = 0.85,
+        damage = {10, 16, 24}, upgrade = {140, 220}, full_damage_targets = 60, splash = 44, speed = 280 },
+    slow = { radius = 100, factor = 0.4, duration = 5, cooldown = 25 },
+    opening_rate = 12,
+    waves = {{90, 192}, {180, 252}, {270, 324}, {360, 432}, {420, 528}},
+    meta = { max = 5, price = 50, damage = 0.15, stone = 0.2,
+        money = 75, per_kills = 20, victory = 100 },
+}
+

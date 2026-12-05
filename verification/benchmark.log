@@ -1,0 +1,16 @@
+BENCH 1000 flow frames=34761 mean=1.73ms p95=2.52ms fps=579.3 sim=64.1s lost=0 kills=0 cpu=0.03/0.00/1.43ms
+BENCH 1000 crowd frames=34208 mean=1.73ms p95=2.52ms fps=579.4 sim=59.2s lost=0 kills=0 cpu=0.02/0.00/1.43ms
+BENCH 1000 erosion frames=29870 mean=1.98ms p95=2.52ms fps=505.6 sim=59.2s lost=1150 kills=0 cpu=0.04/0.27/1.40ms
+BENCH 1000 splash frames=33925 mean=1.74ms p95=2.52ms fps=574.5 sim=59.2s lost=0 kills=18860 cpu=0.03/0.01/1.44ms
+BENCH 5000 flow frames=8037 mean=7.35ms p95=10.03ms fps=136.1 sim=59.2s lost=100 kills=0 cpu=0.54/0.11/6.28ms
+BENCH 5000 crowd frames=8415 mean=7.02ms p95=8.55ms fps=142.4 sim=59.2s lost=0 kills=0 cpu=0.22/0.01/6.37ms
+BENCH 5000 erosion frames=6488 mean=9.10ms p95=16.38ms fps=109.9 sim=59.2s lost=3013 kills=0 cpu=0.53/1.66/6.47ms
+BENCH 5000 splash frames=7810 mean=7.56ms p95=10.08ms fps=132.3 sim=59.1s lost=100 kills=40244 cpu=0.47/0.13/6.52ms
+BENCH 10000 flow frames=3571 mean=16.54ms p95=22.89ms fps=60.5 sim=59.2s lost=129 kills=0 cpu=2.87/0.39/12.80ms
+BENCH 10000 crowd frames=4714 mean=12.54ms p95=16.16ms fps=79.7 sim=59.2s lost=0 kills=0 cpu=0.71/0.01/11.17ms
+BENCH 10000 erosion frames=2979 mean=19.85ms p95=45.63ms fps=50.4 sim=58.8s lost=5215 kills=0 cpu=2.40/4.20/12.80ms
+BENCH 10000 splash frames=3423 mean=17.27ms p95=25.42ms fps=57.9 sim=59.2s lost=210 kills=105127 cpu=3.44/0.61/12.74ms
+BENCH 20000 flow frames=1109 mean=53.25ms p95=79.94ms fps=18.8 sim=58.9s lost=445 kills=0 cpu=25.03/3.01/24.67ms
+BENCH 20000 crowd frames=1463 mean=40.34ms p95=54.31ms fps=24.8 sim=59.1s lost=0 kills=0 cpu=13.54/0.01/26.19ms
+BENCH 20000 erosion frames=910 mean=65.01ms p95=169.66ms fps=15.4 sim=53.7s lost=6567 kills=0 cpu=21.39/17.53/25.43ms
+BENCH 20000 splash frames=1169 mean=50.43ms p95=69.49ms fps=19.8 sim=59.1s lost=232 kills=67626 cpu=23.72/1.41/24.74ms

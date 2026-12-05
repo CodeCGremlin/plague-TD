@@ -1,0 +1,143 @@
+local C=require "game.config"
+local A=require "game.attempt"
+local P=require "game.profile"
+local V=require "game.session"
+local R=require "game.art"
+local B=require "game.bench"
+
+local function automatic_bench(self,size)
+    V.bench=B.new(size,sys.get_config_int("urban.stage",1),sys.get_config_int("urban.seconds",60))
+    R.reset(V.bench.a)
+    self.last=nil
+end
+
+function init(self)
+    self.auto=sys.get_config_int("urban.bench",0)
+    local playtest=sys.get_config_int("urban.playtest",0)
+    if playtest==3 or playtest==4 then
+        V.store=P.open(true)
+    elseif playtest>0 then
+        V.store=P.open(false,"urban-flow-td-acceptance")
+    else
+        V.store=P.open(self.auto>0 or sys.get_config_int("urban.test_profile",0)==1)
+    end
+    V.a=A.new(require("game.level"),V.store.data)
+    self.art=R.new()
+    self.acc=0
+    if self.auto>0 then automatic_bench(self,self.auto) end
+    if playtest==1 then
+        self.play=require("tests.playthrough").start(V)
+    elseif playtest==3 then
+        self.play=require("tests.playthrough").start(V,1,true)
+    elseif playtest==4 then
+        self.impact_test=require("tests.playthrough").impact_step
+    elseif playtest==2 then
+        self.verify_restart=true
+    end
+end
+
+local function preview(a)
+    if a.phase=="result" or V.bench then return nil end
+    local tool=not a.paused and V.tool
+    local x,y=V.mx,V.my
+    if V.in_map(x,y) then
+        x,y=V.world(x,y)
+        if tool=="wall" and V.anchor then
+            local ok,reason,cost=A.wall_preview(a,V.anchor.x,V.anchor.y,x,y)
+            V.hint = ok and ("Стена · "..cost.." монет · 2 с") or
+                (cost and cost>0 and cost.." монет · " or "")..reason
+            return {x=V.anchor.x,y=V.anchor.y,tx=x,ty=y,color=ok and 10 or 9}
+        elseif tool and tool~="wall" then
+            local ok,reason,cost=A.preview(a,tool,x,y)
+            V.hint=ok and (cost and (cost.." монет · 2 с") or "Замедление · 5 с") or
+                (cost and cost.." монет · " or "")..reason
+            local radius=tool=="reinforce" and 17 or tool=="slow" and C.slow.radius or C[tool].range
+            return {x=x,y=y,radius=radius,color=ok and 10 or 9}
+        end
+    end
+    V.hint=nil
+    local sel=V.selected
+    if sel and sel.rank and not sel.removed then
+        return {x=sel.x,y=sel.y,radius=C[sel.kind].range,color=8}
+    end
+end
+
+function update(self,dt)
+    if not V.a then return end
+    if self.verify_restart then
+        self.verify_restart=false
+        require("tests.playthrough").verify_restart(V)
+        msg.post("@system:","exit",{code=0})
+        return
+    end
+    local a=V.bench and V.bench.a or V.a
+    if self.last~=a then
+        R.reset(a)
+        self.last,self.acc=a,0
+    end
+    local keys=V.keys
+    if keys.up or keys.down or keys.left or keys.right then
+        local speed=430/V.zoom*math.min(dt,0.1)
+        V.x=V.x+((keys.right and 1 or 0)-(keys.left and 1 or 0))*speed
+        V.y=V.y+((keys.up and 1 or 0)-(keys.down and 1 or 0))*speed
+        V.clamp_camera()
+    end
+
+    local timing=V.bench and not a.paused and not V.bench.done
+    local sim_start=timing and socket.gettime()
+    if not a.paused and (a.phase=="prep" or a.phase=="battle" or timing) then
+        self.acc=math.min(self.acc+dt,C.dt*C.max_steps)
+        local steps=self.play and 180 or math.floor((self.acc+1e-9)/C.dt)
+        for _=1,steps do
+            if V.bench then
+                B.step(V.bench)
+            elseif self.play then
+                require("tests.playthrough").step(self.play,V)
+            else
+                if self.impact_test then self.impact_test(V) end
+                A.step(a)
+            end
+        end
+        if self.play then self.acc=0 else self.acc=math.max(0,self.acc-C.dt*steps) end
+    else
+        self.acc=0
+    end
+    local sim_end=timing and socket.gettime()
+    if a.result and not a.result.saved and not a.result.tried and not self.play then
+        a.result.tried=true
+        local _,reason=P.reward(V.store,a.result)
+        V.notice=reason
+        print("RESULT",a.result.win,a.result.kills,a.result.earned,a.result.bonus,a.result.saved)
+    end
+    if self.play then
+        require("tests.playthrough").after(self.play,V,dt)
+        if self.play.done and sys.get_config_int("urban.playtest_exit",0)==1 then
+            msg.post("@system:","exit",{code=0})
+        end
+    end
+
+    go.set_scale(V.zoom)
+    go.set_position(vmath.vector3(V.mid_x-V.x*V.zoom,V.mid_y-V.y*V.zoom,0))
+    R.city(self.art,a)
+    local material_end=timing and socket.gettime()
+    self.art.preview=preview(a)
+    local xl,yl=V.world(V.left,V.bottom)
+    local xh,yh=V.world(V.right,V.top)
+    R.actors(self.art,a,{xl=xl-12,yl=yl-12,xh=xh+12,yh=yh+12},dt)
+
+    if timing then
+        local now=socket.gettime()
+        if B.frame(V.bench,now,sim_end-sim_start,material_end-sim_end,now-material_end) then self.last=nil end
+        if V.bench.done and self.auto>0 then
+            local following
+            if sys.get_config_int("urban.batch",0)==1 then
+                for i,v in ipairs(B.sizes) do if v==V.bench.size then following=B.sizes[i+1] end end
+            end
+            if following then
+                automatic_bench(self,following)
+            else
+                msg.post("@system:","exit",{code=0})
+            end
+        end
+    end
+end

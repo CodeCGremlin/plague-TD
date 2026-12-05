@@ -1,0 +1,27 @@
+function init(self)
+    self.city = render.predicate({"city"})
+    self.actors = render.predicate({"actors"})
+    self.gui = render.predicate({"gui"})
+    self.world = vmath.matrix4_orthographic(0, 1280, 0, 720, -1, 1)
+    self.view = vmath.matrix4()
+end
+
+function update(self)
+    local w, h = render.get_window_width(), render.get_window_height()
+    if w == 0 or h == 0 then return end
+    render.set_viewport(0, 0, w, h)
+    render.set_stencil_mask(0xff)
+    render.clear({[graphics.BUFFER_TYPE_COLOR0_BIT] = vmath.vector4(0.058,0.087,0.09,1),
+        [graphics.BUFFER_TYPE_STENCIL_BIT] = 0})
+    render.set_view(self.view)
+    render.set_projection(self.world)
+    render.enable_state(graphics.STATE_BLEND)
+    render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+    render.draw(self.city)
+    render.draw(self.actors)
+    render.set_projection(vmath.matrix4_orthographic(0, w, 0, h, -1, 1))
+    render.enable_state(graphics.STATE_STENCIL_TEST)
+    render.draw(self.gui)
+    render.disable_state(graphics.STATE_STENCIL_TEST)
+    render.disable_state(graphics.STATE_BLEND)
+end

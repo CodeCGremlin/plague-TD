@@ -1,0 +1,6 @@
+script: "/main/hud.gui_script"
+fonts { name: "golos" font: "/assets/hud.font" }
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 256
+textures { name: "orders" texture: "/assets/orders.atlas" }

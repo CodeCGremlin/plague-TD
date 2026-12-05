@@ -1,0 +1,14 @@
+name: "actors"
+tags: "actors"
+vertex_program: "/main/actors.vp"
+fragment_program: "/main/actors.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+vertex_constants { name: "mtx_worldviewproj" type: CONSTANT_TYPE_WORLDVIEWPROJ }
+samplers {
+  name: "texture0"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}
+
